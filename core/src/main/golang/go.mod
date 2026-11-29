@@ -4,7 +4,7 @@ go 1.20
 
 require (
 	github.com/dlclark/regexp2 v1.12.0
-	github.com/forestl18/mihomo v1.19.35-0.20261125073652-85427e5a5c2b
+	github.com/forestl18/mihomo v1.19.35-0.20261129033739-76258d40cec6
 	golang.org/x/sync v0.11.0
 )
 
