@@ -1,15 +1,43 @@
 #include <jni.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <stdbool.h>
 #include <string.h>
 
-#include "bridge_helper.h"
 #include "libclash.h"
 #include "jni_helper.h"
 #include "trace.h"
 
 #include "version.h" // 添加当前编译core版本号变量
 
+
+static jmethodID m_tun_interface_mark_socket;
+static jmethodID m_tun_interface_query_socket_uid;
+static jmethodID m_completable_complete;
+static jmethodID m_completable_complete_exceptionally;
+static jmethodID m_clash_exception;
+static jmethodID m_fetch_callback_report;
+static jmethodID m_fetch_callback_complete;
+static jmethodID m_local_api_response_init;
+static jmethodID m_local_api_callback_on_event;
+static jmethodID m_local_api_callback_on_closed;
+static jmethodID m_open;
+static jmethodID m_get_message;
+static jclass c_clash_exception;
+static jclass c_local_api_response;
+static jclass c_content;
+static jobject o_unit;
+
+static void throw_clash_exception(JNIEnv *env, const char *message) {
+    jstring _message = new_string(message != NULL ? message : "unknown");
+    jthrowable _exception = (jthrowable) (*env)->NewObject(
+            env,
+            c_clash_exception,
+            m_clash_exception,
+            _message
+    );
+    (*env)->Throw(env, _exception);
+}
 
 JNIEXPORT void JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativeInit(JNIEnv *env, jobject thiz,
@@ -19,7 +47,7 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeInit(JNIEnv *env, jobject t
 
     scoped_string _home = get_string(home);
     scoped_string _version_name = get_string(version_name);
-    char* _git_version = make_String(GIT_VERSION);
+    char * _git_version = make_String(GIT_VERSION);
 
     coreInit(_home, _version_name, _git_version, sdk_version);
 }
@@ -36,46 +64,6 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeForceGc(JNIEnv *env, jobjec
     TRACE_METHOD();
 
     forceGc();
-}
-
-JNIEXPORT void JNICALL
-Java_com_github_kr328_clash_core_bridge_Bridge_nativeSuspend(JNIEnv *env, jobject thiz,
-                                                             jboolean suspended) {
-    TRACE_METHOD();
-
-    suspend((int) suspended);
-}
-
-
-JNIEXPORT jstring JNICALL
-Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryTunnelState(JNIEnv *env, jobject thiz) {
-    TRACE_METHOD();
-
-    scoped_string response = queryTunnelState();
-
-    return new_string(response);
-}
-
-JNIEXPORT jlong JNICALL
-Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryTrafficNow(JNIEnv *env, jobject thiz) {
-    TRACE_METHOD();
-
-    uint64_t upload = 0l, download = 0l;
-
-    queryNow(&upload, &download);
-
-    return (jlong) (down_scale_traffic(upload) << 32u | down_scale_traffic(download));
-}
-
-JNIEXPORT jlong JNICALL
-Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryTrafficTotal(JNIEnv *env, jobject thiz) {
-    TRACE_METHOD();
-
-    uint64_t upload = 0l, download = 0l;
-
-    queryTotal(&upload, &download);
-
-    return (jlong) (down_scale_traffic(upload) << 32u | down_scale_traffic(download));
 }
 
 JNIEXPORT void JNICALL
@@ -126,7 +114,7 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeStartTun(JNIEnv *env, jobje
     scoped_string _dns = get_string(dns);
     jobject _interface = new_global(cb);
 
-    startTun(fd, _stack, _gateway, _portal, _dns, (bool)disableIcmpForwarding, _interface);
+    startTun(fd, _stack, _gateway, _portal, _dns, (bool) disableIcmpForwarding, _interface);
 }
 
 JNIEXPORT void JNICALL
@@ -156,62 +144,6 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeStopHttp(JNIEnv *env, jobje
     TRACE_METHOD();
 
     stopHttp();
-}
-
-JNIEXPORT jstring JNICALL
-Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryGroupNames(JNIEnv *env, jobject thiz,
-                                                                     jboolean exclude_not_selectable) {
-    TRACE_METHOD();
-
-    scoped_string response = queryGroupNames((int) exclude_not_selectable);
-
-    return new_string(response);
-}
-
-JNIEXPORT jstring JNICALL
-Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryGroup(JNIEnv *env, jobject thiz,
-                                                                jstring name, jstring mode) {
-    TRACE_METHOD();
-
-    scoped_string _name = get_string(name);
-    scoped_string _mode = get_string(mode);
-
-    scoped_string response = queryGroup(_name, _mode);
-
-    if (response == NULL)
-        return NULL;
-
-    return new_string(response);
-}
-
-JNIEXPORT void JNICALL
-Java_com_github_kr328_clash_core_bridge_Bridge_nativeHealthCheck(JNIEnv *env, jobject thiz,
-                                                                 jobject completable,
-                                                                 jstring name) {
-    TRACE_METHOD();
-
-    jobject _completable = new_global(completable);
-    scoped_string _name = get_string(name);
-
-    healthCheck(_completable, _name);
-}
-
-JNIEXPORT void JNICALL
-Java_com_github_kr328_clash_core_bridge_Bridge_nativeHealthCheckAll(JNIEnv *env, jobject thiz) {
-    TRACE_METHOD();
-
-    healthCheckAll();
-}
-
-JNIEXPORT jboolean JNICALL
-Java_com_github_kr328_clash_core_bridge_Bridge_nativePatchSelector(JNIEnv *env, jobject thiz,
-                                                                   jstring selector, jstring name) {
-    TRACE_METHOD();
-
-    scoped_string _selector = get_string(selector);
-    scoped_string _name = get_string(name);
-
-    return (jboolean) patchSelector(_selector, _name);
 }
 
 JNIEXPORT void JNICALL
@@ -322,29 +254,6 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeVerityPublicKeys(JNIEnv *en
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryProviders(JNIEnv *env, jobject thiz) {
-    TRACE_METHOD();
-
-    scoped_string response = queryProviders();
-
-    return new_string(response);
-}
-
-JNIEXPORT void JNICALL
-Java_com_github_kr328_clash_core_bridge_Bridge_nativeUpdateProvider(JNIEnv *env, jobject thiz,
-                                                                    jobject completable,
-                                                                    jstring type,
-                                                                    jstring name) {
-    TRACE_METHOD();
-
-    jobject _completable = new_global(completable);
-    scoped_string _type = get_string(type);
-    scoped_string _name = get_string(name);
-
-    updateProvider(_completable, _type, _name);
-}
-
-JNIEXPORT jstring JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativeReadOverride(JNIEnv *env, jobject thiz,
                                                                   jint slot) {
     TRACE_METHOD();
@@ -382,30 +291,129 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryConfiguration(JNIEnv *
     return new_string(response);
 }
 
-JNIEXPORT void JNICALL
-Java_com_github_kr328_clash_core_bridge_Bridge_nativeSubscribeLogcat(JNIEnv *env, jobject thiz,
-                                                                     jobject callback) {
+JNIEXPORT jobject JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeCallLocalApi(JNIEnv *env, jobject thiz,
+                                                                  jstring method,
+                                                                  jstring path,
+                                                                  jbyteArray body,
+                                                                  jint timeout_ms) {
     TRACE_METHOD();
 
-    jobject _callback = new_global(callback);
+    scoped_string _method = get_string(method);
+    scoped_string _path = get_string(path);
 
-    subscribeLogcat(_callback);
+    jbyte *body_ptr = NULL;
+    jsize body_len = 0;
+    if (body != NULL) {
+        body_len = (*env)->GetArrayLength(env, body);
+        if (body_len > 0) {
+            body_ptr = (*env)->GetByteArrayElements(env, body, NULL);
+        }
+    }
+
+    int status_code = 0;
+    int resp_len = 0;
+    char *err_msg = NULL;
+
+    void *resp_data = callLocalApi(
+            _method,
+            _path,
+            body_ptr,
+            (int) body_len,
+            (int) timeout_ms,
+            &status_code,
+            &resp_len,
+            &err_msg
+    );
+
+    if (body_ptr != NULL) {
+        (*env)->ReleaseByteArrayElements(env, body, body_ptr, JNI_ABORT);
+    }
+
+    if (err_msg != NULL) {
+        free(resp_data);
+        throw_clash_exception(env, err_msg);
+        free(err_msg);
+        return NULL;
+    }
+
+    if (resp_len < 0) {
+        resp_len = 0;
+    }
+
+    jbyteArray resp_array = (*env)->NewByteArray(env, (jsize) resp_len);
+    if (resp_array == NULL) {
+        free(resp_data);
+        return NULL;
+    }
+
+    if (resp_len > 0 && resp_data != NULL) {
+        (*env)->SetByteArrayRegion(env, resp_array, 0, (jsize) resp_len, (const jbyte *) resp_data);
+    }
+    free(resp_data);
+
+    return (*env)->NewObject(
+            env,
+            c_local_api_response,
+            m_local_api_response_init,
+            (jint) status_code,
+            resp_array
+    );
 }
 
+JNIEXPORT jlong JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeSubscribeLocalApi(JNIEnv *env, jobject thiz,
+                                                                       jstring method,
+                                                                       jstring path,
+                                                                       jbyteArray body,
+                                                                       jobject callback) {
+    TRACE_METHOD();
 
-static jmethodID m_tun_interface_mark_socket;
-static jmethodID m_tun_interface_query_socket_uid;
-static jmethodID m_completable_complete;
-static jmethodID m_completable_complete_exceptionally;
-static jmethodID m_logcat_interface_received;
-static jmethodID m_clash_exception;
-static jmethodID m_fetch_callback_report;
-static jmethodID m_fetch_callback_complete;
-static jmethodID m_open;
-static jmethodID m_get_message;
-static jclass c_clash_exception;
-static jclass c_content;
-static jobject o_unit;
+    scoped_string _method = get_string(method);
+    scoped_string _path = get_string(path);
+
+    jbyte *body_ptr = NULL;
+    jsize body_len = 0;
+    if (body != NULL) {
+        body_len = (*env)->GetArrayLength(env, body);
+        if (body_len > 0) {
+            body_ptr = (*env)->GetByteArrayElements(env, body, NULL);
+        }
+    }
+
+    jobject _callback = new_global(callback);
+    char *err_msg = NULL;
+
+    int64_t id = subscribeLocalApi(
+            _method,
+            _path,
+            body_ptr,
+            (int) body_len,
+            _callback,
+            &err_msg
+    );
+
+    if (body_ptr != NULL) {
+        (*env)->ReleaseByteArrayElements(env, body, body_ptr, JNI_ABORT);
+    }
+
+    if (id <= 0 || err_msg != NULL) {
+        del_global(_callback);
+        throw_clash_exception(env, err_msg != NULL ? err_msg : "subscribe local API failed");
+        free(err_msg);
+        return 0;
+    }
+
+    return (jlong) id;
+}
+
+JNIEXPORT void JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeUnsubscribeLocalApi(JNIEnv *env, jobject thiz,
+                                                                         jlong id) {
+    TRACE_METHOD();
+
+    unsubscribeLocalApi((int64_t) id);
+}
 
 static void call_tun_interface_mark_socket_impl(void *tun_interface, int fd) {
     TRACE_METHOD();
@@ -484,21 +492,67 @@ static void call_fetch_callback_complete_impl(void *fetch_callback, const char *
                            (jstring) _error);
 }
 
-static int call_logcat_interface_received_impl(void *callback, const char *payload) {
+static int call_local_api_event_impl(void *callback, int status, const void *payload, int payload_len) {
     TRACE_METHOD();
 
     ATTACH_JNI();
 
-    (*env)->CallVoidMethod(env,
-                           (jobject) callback,
-                           (jmethodID) m_logcat_interface_received,
-                           (jstring) new_string(payload));
-
-    if (jni_catch_exception(env)) {
-        return 1;
+    if ((*env)->PushLocalFrame(env, 16) < 0) {
+        jni_catch_exception(env);
+        return 0;
     }
 
-    return 0;
+    if (payload_len < 0) {
+        payload_len = 0;
+    }
+
+    jbyteArray array = (*env)->NewByteArray(env, (jsize) payload_len);
+    if (array == NULL) {
+        jni_catch_exception(env);
+        (*env)->PopLocalFrame(env, NULL);
+        return 0;
+    }
+
+    if (payload_len > 0 && payload != NULL) {
+        (*env)->SetByteArrayRegion(env, array, 0, (jsize) payload_len, (const jbyte *) payload);
+    }
+
+    jboolean keep_going = (*env)->CallBooleanMethod(
+            env,
+            (jobject) callback,
+            m_local_api_callback_on_event,
+            (jint) status,
+            array
+    );
+
+    int has_exception = jni_catch_exception(env);
+    (*env)->PopLocalFrame(env, NULL);
+
+    if (has_exception) {
+        return 0;
+    }
+
+    return keep_going ? 1 : 0;
+}
+
+static void call_local_api_closed_impl(void *callback) {
+    TRACE_METHOD();
+
+    ATTACH_JNI();
+
+    if ((*env)->PushLocalFrame(env, 8) < 0) {
+        jni_catch_exception(env);
+        return;
+    }
+
+    (*env)->CallVoidMethod(
+            env,
+            (jobject) callback,
+            m_local_api_callback_on_closed
+    );
+
+    jni_catch_exception(env);
+    (*env)->PopLocalFrame(env, NULL);
 }
 
 static int open_content_impl(const char *url, char *error, int error_length) {
@@ -555,7 +609,8 @@ JNI_OnLoad(JavaVM *vm, void *reserved) {
     jclass c_tun_interface = find_class("com/github/kr328/clash/core/bridge/TunInterface");
     jclass c_completable = find_class("kotlinx/coroutines/CompletableDeferred");
     jclass c_fetch_callback = find_class("com/github/kr328/clash/core/bridge/FetchCallback");
-    jclass c_logcat_interface = find_class("com/github/kr328/clash/core/bridge/LogcatInterface");
+    jclass _c_local_api_response = find_class("com/github/kr328/clash/core/bridge/LocalApiResponse");
+    jclass c_local_api_callback = find_class("com/github/kr328/clash/core/bridge/LocalApiCallback");
     jclass _c_clash_exception = find_class("com/github/kr328/clash/core/bridge/ClashException");
     jclass _c_content = find_class("com/github/kr328/clash/core/bridge/Content");
     jclass c_throwable = find_class("java/lang/Throwable");
@@ -573,8 +628,12 @@ JNI_OnLoad(JavaVM *vm, void *reserved) {
                                             "(Ljava/lang/String;)V");
     m_completable_complete_exceptionally = find_method(c_completable, "completeExceptionally",
                                                        "(Ljava/lang/Throwable;)Z");
-    m_logcat_interface_received = find_method(c_logcat_interface, "received",
-                                              "(Ljava/lang/String;)V");
+    m_local_api_response_init = find_method(_c_local_api_response, "<init>",
+                                            "(I[B)V");
+    m_local_api_callback_on_event = find_method(c_local_api_callback, "onEvent",
+                                                "(I[B)Z");
+    m_local_api_callback_on_closed = find_method(c_local_api_callback, "onClosed",
+                                                 "()V");
     m_clash_exception = find_method(_c_clash_exception, "<init>",
                                     "(Ljava/lang/String;)V");
     m_get_message = find_method(c_throwable, "getMessage",
@@ -587,6 +646,7 @@ JNI_OnLoad(JavaVM *vm, void *reserved) {
                                                                    "Lkotlin/Unit;"));
 
     c_clash_exception = (jclass) new_global(_c_clash_exception);
+    c_local_api_response = (jclass) new_global(_c_local_api_response);
     c_content = (jclass) new_global(_c_content);
     o_unit = new_global(o_unit);
 
@@ -595,18 +655,10 @@ JNI_OnLoad(JavaVM *vm, void *reserved) {
     complete_func = &call_completable_complete_impl;
     fetch_report_func = &call_fetch_callback_report_impl;
     fetch_complete_func = &call_fetch_callback_complete_impl;
-    logcat_received_func = &call_logcat_interface_received_impl;
+    local_api_event_func = &call_local_api_event_impl;
+    local_api_closed_func = &call_local_api_closed_impl;
     open_content_func = &open_content_impl;
     release_object_func = &release_jni_object_impl;
 
     return JNI_VERSION_1_6;
-}
-
-JNIEXPORT jstring JNICALL
-Java_com_github_kr328_clash_core_bridge_Bridge_nativeCoreVersion(JNIEnv *env, jobject thiz) {
-    TRACE_METHOD();
-    
-    char* Version = make_String(GIT_VERSION);
-
-    return new_string(Version);
 }

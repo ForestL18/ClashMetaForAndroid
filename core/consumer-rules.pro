@@ -6,6 +6,14 @@
     *;
 }
 
+-keep class com.github.kr328.clash.core.bridge.LocalApiResponse {
+    *;
+}
+
+-keep interface com.github.kr328.clash.core.bridge.LocalApiCallback {
+    *;
+}
+
 -keepattributes *Annotation*, InnerClasses
 -dontnote kotlinx.serialization.AnnotationsKt # core serialization annotations
 

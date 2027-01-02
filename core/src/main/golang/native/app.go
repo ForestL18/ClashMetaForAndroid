@@ -50,7 +50,14 @@ func notifyTimeZoneChanged(name C.c_string, offset C.int) {
 
 //export queryConfiguration
 func queryConfiguration() *C.char {
-	response := &struct{}{}
+	pattern, proxyProviders := app.UiConfig()
+	response := struct {
+		UiSubtitlePattern  string   `json:"uiSubtitlePattern"`
+		ProxyProviderNames []string `json:"proxyProviderNames"`
+	}{
+		UiSubtitlePattern:  pattern,
+		ProxyProviderNames: proxyProviders,
+	}
 
 	return marshalJson(&response)
 }

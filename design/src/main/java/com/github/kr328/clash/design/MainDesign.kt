@@ -4,7 +4,7 @@ import android.content.Context
 import android.view.View
 import androidx.appcompat.app.AlertDialog
 import com.github.kr328.clash.core.model.TunnelState
-import com.github.kr328.clash.core.util.trafficTotal
+import com.github.kr328.clash.core.util.formatTraffic
 import com.github.kr328.clash.design.databinding.DesignAboutBinding
 import com.github.kr328.clash.design.databinding.DesignMainBinding
 import com.github.kr328.clash.design.util.layoutInflater
@@ -45,7 +45,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
 
     suspend fun setForwarded(value: Long) {
         withContext(Dispatchers.Main) {
-            binding.forwarded = value.trafficTotal()
+            binding.forwarded = value.formatTraffic()
         }
     }
 

@@ -8,15 +8,18 @@ package main
 import "C"
 
 import (
+	"context"
 	"runtime"
 	"runtime/debug"
+	"time"
 
+	"cfa/native/api"
 	"cfa/native/config"
 	"cfa/native/delegate"
-	"cfa/native/tunnel"
 
 	"github.com/forestl18/mihomo/component/resolver"
 	"github.com/forestl18/mihomo/log"
+	"github.com/forestl18/mihomo/tunnel/statistic"
 )
 
 func main() {
@@ -39,8 +42,11 @@ func coreInit(home, versionName, gitVersion C.c_string, sdkVersion C.int) {
 func reset() {
 	resolver.StoreFakePoolState()
 	config.LoadDefault()
-	tunnel.ResetStatistic()
-	tunnel.CloseAllConnections()
+	statistic.DefaultManager.ResetStatistic()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, _, _ = api.Default().Call(ctx, "DELETE", "/connections", nil)
 
 	runtime.GC()
 	debug.FreeOSMemory()

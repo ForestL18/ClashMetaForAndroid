@@ -1,54 +1,19 @@
 package com.github.kr328.clash.core.util
 
-import com.github.kr328.clash.core.model.Traffic
+import java.util.Locale
 
-fun Traffic.trafficUpload(): String {
-    return trafficString(scaleTraffic(this ushr 32))
-}
+private const val KIB = 1024L
+private const val MIB = 1024L * KIB
+private const val GIB = 1024L * MIB
+private const val TIB = 1024L * GIB
 
-fun Traffic.trafficDownload(): String {
-    return trafficString(scaleTraffic(this and 0xFFFFFFFF))
-}
-
-fun Traffic.trafficTotal(): String {
-    val upload = scaleTraffic(this ushr 32)
-    val download = scaleTraffic(this and 0xFFFFFFFF)
-
-    return trafficString(upload + download)
-}
-
-private fun trafficString(scaled: Long): String {
+fun Long.formatTraffic(): String {
+    val bytes = coerceAtLeast(0L)
     return when {
-        scaled > 1024 * 1024 * 1024 * 100L -> {
-            val data = scaled / 1024 / 1024 / 1024
-
-            String.format("%.2f GiB", data.toFloat() / 100)
-        }
-        scaled > 1024 * 1024 * 100L -> {
-            val data = scaled / 1024 / 1024
-
-            String.format("%.2f MiB", data.toFloat() / 100)
-        }
-        scaled > 1024 * 100L -> {
-            val data = scaled / 1024
-
-            String.format("%.2f KiB", data.toFloat() / 100)
-        }
-        else -> {
-            "$scaled Bytes"
-        }
-    }
-}
-
-private fun scaleTraffic(value: Long): Long {
-    val type = (value ushr 30) and 0x3
-    val data = value and 0x3FFFFFFF
-
-    return when (type) {
-        0L -> data
-        1L -> data * 1024
-        2L -> data * 1024 * 1024
-        3L -> data * 1024 * 1024 * 1024
-        else -> throw IllegalArgumentException("invalid value type")
+        bytes >= TIB -> String.format(Locale.US, "%.2f TiB", bytes / TIB.toDouble())
+        bytes >= GIB -> String.format(Locale.US, "%.2f GiB", bytes / GIB.toDouble())
+        bytes >= MIB -> String.format(Locale.US, "%.2f MiB", bytes / MIB.toDouble())
+        bytes >= KIB -> String.format(Locale.US, "%.2f KiB", bytes / KIB.toDouble())
+        else -> "$bytes Bytes"
     }
 }

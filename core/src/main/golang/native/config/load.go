@@ -4,6 +4,7 @@ import (
 	"os"
 	P "path"
 	"runtime"
+	"slices"
 	"strings"
 
 	"cfa/native/app"
@@ -78,7 +79,12 @@ func Load(path string) error {
 	// like hub.Parse()
 	hub.ApplyConfig(cfg)
 
-	app.ApplySubtitlePattern(rawCfg.ClashForAndroid.UiSubtitlePattern)
+	proxyProviders := make([]string, 0, len(rawCfg.ProxyProvider))
+	for name := range rawCfg.ProxyProvider {
+		proxyProviders = append(proxyProviders, name)
+	}
+	slices.Sort(proxyProviders)
+	app.ApplyUiConfig(rawCfg.ClashForAndroid.UiSubtitlePattern, proxyProviders)
 
 	runtime.GC()
 
@@ -92,4 +98,5 @@ func LoadDefault() {
 	}
 
 	hub.ApplyConfig(cfg)
+	app.ApplyUiConfig("", nil)
 }

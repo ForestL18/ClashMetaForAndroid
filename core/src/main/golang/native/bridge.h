@@ -19,7 +19,9 @@ extern void (*fetch_report_func)(void *fetch_callback, const char *status_json);
 
 extern void (*fetch_complete_func)(void *fetch_callback, const char *error);
 
-extern int (*logcat_received_func)(void *logcat_interface, const char *payload);
+extern int (*local_api_event_func)(void *callback, int status, const void *payload, int payload_len);
+
+extern void (*local_api_closed_func)(void *callback);
 
 extern void (*release_object_func)(void *obj);
 
@@ -36,7 +38,9 @@ extern void fetch_complete(void *completable, char *exception);
 
 extern void fetch_report(void *fetch_callback, char *status_json);
 
-extern int logcat_received(void *logcat_interface, char *payload);
+extern int local_api_event(void *callback, int status, void *payload, int payload_len);
+
+extern void local_api_closed(void *callback);
 
 extern void release_object(void *obj);
 

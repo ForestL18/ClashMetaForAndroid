@@ -34,11 +34,7 @@ class SuspendModule(service: Service) : Module<Unit>(service) {
 
                         Log.d("Clash suspended")
                     }
-                    else -> {
-                        // unreachable
-
-                        Clash.healthCheckAll()
-                    }
+                    else -> Unit
                 }
             }
         } finally {

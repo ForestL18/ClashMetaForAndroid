@@ -1,34 +1,30 @@
 package app
 
 import (
-	"github.com/dlclark/regexp2"
-
-	"github.com/forestl18/mihomo/log"
+	"slices"
+	"sync"
 )
 
-var uiSubtitlePattern *regexp2.Regexp
+var (
+	uiConfigMu         sync.RWMutex
+	uiSubtitlePattern  string
+	proxyProviderNames []string
+)
 
-func ApplySubtitlePattern(pattern string) {
-	if pattern == "" {
-		uiSubtitlePattern = nil
-
-		return
-	}
-
-	if o := uiSubtitlePattern; o != nil && o.String() == pattern {
-		return
-	}
-
-	reg, err := regexp2.Compile(pattern, regexp2.IgnoreCase|regexp2.Compiled)
-	if err == nil {
-		uiSubtitlePattern = reg
-	} else {
-		uiSubtitlePattern = nil
-
-		log.Warnln("Compile ui-subtitle-pattern: %s", err.Error())
-	}
+func ApplyUiConfig(pattern string, proxyProviders []string) {
+	uiConfigMu.Lock()
+	uiSubtitlePattern = pattern
+	proxyProviderNames = slices.Clone(proxyProviders)
+	uiConfigMu.Unlock()
 }
 
-func SubtitlePattern() *regexp2.Regexp {
-	return uiSubtitlePattern
+func UiConfig() (string, []string) {
+	uiConfigMu.RLock()
+	pattern := uiSubtitlePattern
+	providers := slices.Clone(proxyProviderNames)
+	uiConfigMu.RUnlock()
+	if providers == nil {
+		providers = []string{}
+	}
+	return pattern, providers
 }

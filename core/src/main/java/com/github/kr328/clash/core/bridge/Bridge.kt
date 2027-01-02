@@ -12,22 +12,21 @@ import java.io.File
 object Bridge {
     external fun nativeReset()
     external fun nativeForceGc()
-    external fun nativeSuspend(suspend: Boolean)
-    external fun nativeQueryTunnelState(): String
-    external fun nativeQueryTrafficNow(): Long
-    external fun nativeQueryTrafficTotal(): Long
     external fun nativeNotifyDnsChanged(dnsList: String)
     external fun nativeNotifyTimeZoneChanged(name: String, offset: Int)
     external fun nativeNotifyInstalledAppChanged(uidList: String)
-    external fun nativeStartTun(fd: Int, stack: String, gateway: String, portal: String, dns: String, disableIcmpForwarding: Boolean, cb: TunInterface)
+    external fun nativeStartTun(
+        fd: Int,
+        stack: String,
+        gateway: String,
+        portal: String,
+        dns: String,
+        disableIcmpForwarding: Boolean,
+        cb: TunInterface
+    )
     external fun nativeStopTun()
     external fun nativeStartHttp(listenAt: String): String?
     external fun nativeStopHttp()
-    external fun nativeQueryGroupNames(excludeNotSelectable: Boolean): String
-    external fun nativeQueryGroup(name: String, sort: String): String?
-    external fun nativeHealthCheck(completable: CompletableDeferred<Unit>, name: String)
-    external fun nativeHealthCheckAll()
-    external fun nativePatchSelector(selector: String, name: String): Boolean
     external fun nativeFetchAndValid(
         completable: FetchCallback,
         path: String,
@@ -36,19 +35,27 @@ object Bridge {
     )
 
     external fun nativeLoad(completable: CompletableDeferred<Unit>, path: String)
-    external fun nativeQueryProviders(): String
-    external fun nativeUpdateProvider(
-        completable: CompletableDeferred<Unit>,
-        type: String,
-        name: String
-    )
 
     external fun nativeReadOverride(slot: Int): String
     external fun nativeWriteOverride(slot: Int, content: String)
     external fun nativeClearOverride(slot: Int)
     external fun nativeQueryConfiguration(): String
-    external fun nativeSubscribeLogcat(callback: LogcatInterface)
-    external fun nativeCoreVersion(): String
+
+    external fun nativeCallLocalApi(
+        method: String,
+        path: String,
+        body: ByteArray?,
+        timeoutMs: Int
+    ): LocalApiResponse
+
+    external fun nativeSubscribeLocalApi(
+        method: String,
+        path: String,
+        body: ByteArray?,
+        callback: LocalApiCallback
+    ): Long
+
+    external fun nativeUnsubscribeLocalApi(id: Long)
 
     external fun nativeSetAgeSecretKey(key: String?)
     external fun nativeGenX25519KeyPair(): String?

@@ -11,7 +11,9 @@ void (*fetch_report_func)(void *fetch_callback, const char *status_json);
 
 void (*fetch_complete_func)(void *fetch_callback, const char *error);
 
-int (*logcat_received_func)(void *logcat_interface, const char *payload);
+int (*local_api_event_func)(void *callback, int status, const void *payload, int payload_len);
+
+void (*local_api_closed_func)(void *callback);
 
 int (*open_content_func)(const char *url, char *error, int error_length);
 
@@ -58,14 +60,20 @@ void fetch_report(void *fetch_callback, char *json_status) {
     free(json_status);
 }
 
-int logcat_received(void *logcat_interface, char *payload) {
+int local_api_event(void *callback, int status, void *payload, int payload_len) {
     TRACE_METHOD();
 
-    int result = logcat_received_func(logcat_interface, payload);
+    int result = local_api_event_func(callback, status, payload, payload_len);
 
     free(payload);
 
     return result;
+}
+
+void local_api_closed(void *callback) {
+    TRACE_METHOD();
+
+    local_api_closed_func(callback);
 }
 
 int open_content(char *url, char *error, int error_length) {

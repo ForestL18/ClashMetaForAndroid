@@ -90,6 +90,7 @@ class LogcatService : Service(), CoroutineScope by CoroutineScope(Dispatchers.De
         launch(Dispatchers.IO) {
             val service = binder.unwrap(IRemoteService::class).clash()
             val channel = Channel<LogMessage>(CACHE_CAPACITY)
+            var subscriptionId = 0L
 
             try {
                 logsDir.mkdirs()
@@ -101,7 +102,7 @@ class LogcatService : Service(), CoroutineScope by CoroutineScope(Dispatchers.De
                         }
                     }
 
-                    service.setLogObserver(observer)
+                    subscriptionId = service.subscribeLogs(null, observer)
 
                     while (isActive) {
                         val msg = channel.receive()
@@ -115,8 +116,8 @@ class LogcatService : Service(), CoroutineScope by CoroutineScope(Dispatchers.De
                 Log.e("Write log file: $e", e)
             } finally {
                 withContext(NonCancellable) {
-                    if (binder.isBinderAlive) {
-                        service.setLogObserver(null)
+                    if (subscriptionId > 0L && binder.isBinderAlive) {
+                        service.unsubscribe(subscriptionId)
                     }
 
                     stopSelf()

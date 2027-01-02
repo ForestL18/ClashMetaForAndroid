@@ -14,19 +14,20 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.util.intent
-import com.github.kr328.clash.common.util.ticker
+import com.github.kr328.clash.core.model.TrafficSnapshot
 import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.ui.ToastDuration
+import com.github.kr328.clash.service.remote.ITrafficObserver
 import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
 import com.github.kr328.clash.util.withClash
 import com.github.kr328.clash.util.withProfile
-import com.github.kr328.clash.core.bridge.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
 import com.github.kr328.clash.design.R as DesignR
 
 class MainActivity : BaseActivity<MainDesign>() {
@@ -37,53 +38,110 @@ class MainActivity : BaseActivity<MainDesign>() {
 
         design.fetch()
 
-        val ticker = ticker(TimeUnit.SECONDS.toMillis(1))
+        val trafficUpdates = Channel<TrafficSnapshot>(Channel.CONFLATED)
+        var trafficSubId = 0L
 
-        while (isActive) {
-            select<Unit> {
-                events.onReceive {
-                    when (it) {
-                        Event.ActivityStart,
-                        Event.ServiceRecreated,
-                        Event.ClashStop, Event.ClashStart,
-                        Event.ProfileLoaded, Event.ProfileChanged -> design.fetch()
-                        else -> Unit
+        suspend fun stopTrafficSubscription() {
+            val id = trafficSubId
+            trafficSubId = 0L
+            if (id > 0L) {
+                runCatching {
+                    withClash {
+                        unsubscribe(id)
                     }
                 }
-                design.requests.onReceive {
-                    when (it) {
-                        MainDesign.Request.ToggleStatus -> {
-                            if (clashRunning)
-                                stopClashService()
-                            else
-                                design.startClash()
-                        }
-                        MainDesign.Request.OpenProxy ->
-                            startActivity(ProxyActivity::class.intent)
-                        MainDesign.Request.OpenProfiles ->
-                            startActivity(ProfilesActivity::class.intent)
-                        MainDesign.Request.OpenProviders ->
-                            startActivity(ProvidersActivity::class.intent)
-                        MainDesign.Request.OpenLogs -> {
-                            if (LogcatService.running) {
-                                startActivity(LogcatActivity::class.intent)
-                            } else {
-                                startActivity(LogsActivity::class.intent)
+            }
+        }
+
+        suspend fun syncTrafficSubscription(forceRestart: Boolean = false) {
+            if (!clashRunning || !activityStarted) {
+                stopTrafficSubscription()
+                return
+            }
+            if (forceRestart) {
+                stopTrafficSubscription()
+            }
+            if (trafficSubId == 0L) {
+                trafficSubId = runCatching {
+                    withClash {
+                        subscribeTraffic(object : ITrafficObserver {
+                            override fun onTraffic(snapshot: TrafficSnapshot) {
+                                trafficUpdates.trySend(snapshot)
                             }
+                        })
+                    }
+                }.getOrDefault(0L)
+            }
+        }
+
+        syncTrafficSubscription()
+
+        try {
+            while (isActive) {
+                select<Unit> {
+                    events.onReceive {
+                        when (it) {
+                            Event.ActivityStart -> {
+                                design.fetch()
+                                syncTrafficSubscription()
+                            }
+                            Event.ActivityStop -> {
+                                syncTrafficSubscription()
+                            }
+                            Event.ServiceRecreated -> {
+                                trafficSubId = 0L
+                                design.fetch()
+                                syncTrafficSubscription(forceRestart = true)
+                            }
+                            Event.ClashStart -> {
+                                design.fetch()
+                                syncTrafficSubscription()
+                            }
+                            Event.ClashStop -> {
+                                design.fetch()
+                                syncTrafficSubscription()
+                            }
+                            Event.ProfileLoaded, Event.ProfileChanged -> design.fetch()
+                            else -> Unit
                         }
-                        MainDesign.Request.OpenSettings ->
-                            startActivity(SettingsActivity::class.intent)
-                        MainDesign.Request.OpenHelp ->
-                            startActivity(HelpActivity::class.intent)
-                        MainDesign.Request.OpenAbout ->
-                            design.showAbout(queryAppVersionName())
+                    }
+                    design.requests.onReceive {
+                        when (it) {
+                            MainDesign.Request.ToggleStatus -> {
+                                if (clashRunning)
+                                    stopClashService()
+                                else
+                                    design.startClash()
+                            }
+                            MainDesign.Request.OpenProxy ->
+                                startActivity(ProxyActivity::class.intent)
+                            MainDesign.Request.OpenProfiles ->
+                                startActivity(ProfilesActivity::class.intent)
+                            MainDesign.Request.OpenProviders ->
+                                startActivity(ProvidersActivity::class.intent)
+                            MainDesign.Request.OpenLogs -> {
+                                if (LogcatService.running) {
+                                    startActivity(LogcatActivity::class.intent)
+                                } else {
+                                    startActivity(LogsActivity::class.intent)
+                                }
+                            }
+                            MainDesign.Request.OpenSettings ->
+                                startActivity(SettingsActivity::class.intent)
+                            MainDesign.Request.OpenHelp ->
+                                startActivity(HelpActivity::class.intent)
+                            MainDesign.Request.OpenAbout ->
+                                design.showAbout(queryAppVersionName())
+                        }
+                    }
+                    trafficUpdates.onReceive { snapshot ->
+                        design.setForwarded(snapshot.totalBytes)
                     }
                 }
-                if (clashRunning) {
-                    ticker.onReceive {
-                        design.fetchTraffic()
-                    }
-                }
+            }
+        } finally {
+            withContext(NonCancellable) {
+                stopTrafficSubscription()
             }
         }
     }
@@ -103,12 +161,6 @@ class MainActivity : BaseActivity<MainDesign>() {
 
         withProfile {
             setProfileName(queryActive()?.name)
-        }
-    }
-
-    private suspend fun MainDesign.fetchTraffic() {
-        withClash {
-            setForwarded(queryTrafficTotal())
         }
     }
 
@@ -143,9 +195,16 @@ class MainActivity : BaseActivity<MainDesign>() {
     }
 
     private suspend fun queryAppVersionName(): String {
-        return withContext(Dispatchers.IO) {
-            packageManager.getPackageInfo(packageName, 0).versionName + "\n" + Bridge.nativeCoreVersion().replace("_", "-")
+        val appVersion = withContext(Dispatchers.IO) {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"
         }
+        val coreVersion = runCatching {
+            withClash {
+                queryCoreVersion()
+            }
+        }.getOrDefault("")
+
+        return if (coreVersion.isNotBlank()) "$appVersion\n$coreVersion" else appVersion
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

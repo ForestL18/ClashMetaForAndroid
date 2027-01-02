@@ -11,16 +11,15 @@ import com.github.kr328.clash.common.compat.getColorCompat
 import com.github.kr328.clash.common.compat.pendingIntentFlags
 import com.github.kr328.clash.common.constants.Components
 import com.github.kr328.clash.common.constants.Intents
-import com.github.kr328.clash.common.util.ticker
 import com.github.kr328.clash.core.Clash
-import com.github.kr328.clash.core.util.trafficDownload
-import com.github.kr328.clash.core.util.trafficUpload
+import com.github.kr328.clash.core.model.TrafficSnapshot
+import com.github.kr328.clash.core.util.formatTraffic
 import com.github.kr328.clash.service.R
 import com.github.kr328.clash.service.StatusProvider
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
-import java.util.concurrent.TimeUnit
 
 class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
     private val builder = NotificationCompat.Builder(service, StaticNotificationModule.CHANNEL_ID)
@@ -43,14 +42,11 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
 
     private val notificationManager = NotificationManagerCompat.from(service)
 
-    private fun update() {
-        val now = Clash.queryTrafficNow()
-        val total = Clash.queryTrafficTotal()
-
-        val uploading = now.trafficUpload()
-        val downloading = now.trafficDownload()
-        val uploaded = total.trafficUpload()
-        val downloaded = total.trafficDownload()
+    private fun update(snapshot: TrafficSnapshot) {
+        val uploading = snapshot.up.formatTraffic()
+        val downloading = snapshot.down.formatTraffic()
+        val uploaded = snapshot.upTotal.formatTraffic()
+        val downloaded = snapshot.downTotal.formatTraffic()
 
         val notification = builder
             .setContentText(
@@ -71,8 +67,6 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
     }
 
     override suspend fun run() = coroutineScope {
-        var shouldUpdate = service.getSystemService<PowerManager>()?.isInteractive ?: true
-
         val screenToggle = receiveBroadcast(false, Channel.CONFLATED) {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -82,27 +76,56 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
             addAction(Intents.ACTION_PROFILE_LOADED)
         }
 
-        val ticker = ticker(TimeUnit.SECONDS.toMillis(1))
+        var shouldUpdate = service.getSystemService<PowerManager>()?.isInteractive ?: true
+        var trafficChannel: ReceiveChannel<TrafficSnapshot>? = null
 
-        while (true) {
-            select<Unit> {
-                screenToggle.onReceive {
-                    when (it.action) {
-                        Intent.ACTION_SCREEN_ON ->
-                            shouldUpdate = true
-                        Intent.ACTION_SCREEN_OFF ->
-                            shouldUpdate = false
+        fun syncSubscription() {
+            if (shouldUpdate) {
+                if (trafficChannel == null) {
+                    trafficChannel = Clash.subscribeTraffic()
+                }
+            } else {
+                trafficChannel?.cancel()
+                trafficChannel = null
+            }
+        }
+
+        syncSubscription()
+
+        try {
+            while (true) {
+                val activeTraffic = trafficChannel
+                select<Unit> {
+                    screenToggle.onReceive {
+                        when (it.action) {
+                            Intent.ACTION_SCREEN_ON -> {
+                                shouldUpdate = true
+                                syncSubscription()
+                            }
+                            Intent.ACTION_SCREEN_OFF -> {
+                                shouldUpdate = false
+                                syncSubscription()
+                            }
+                        }
                     }
-                }
-                profileLoaded.onReceive {
-                    builder.setContentTitle(StatusProvider.currentProfile ?: "Not selected")
-                }
-                if (shouldUpdate) {
-                    ticker.onReceive {
-                        update()
+                    profileLoaded.onReceive {
+                        builder.setContentTitle(StatusProvider.currentProfile ?: "Not selected")
+                    }
+                    if (activeTraffic != null) {
+                        activeTraffic.onReceiveCatching { result ->
+                            val snapshot = result.getOrNull()
+                            if (snapshot != null) {
+                                update(snapshot)
+                            } else {
+                                trafficChannel = null
+                            }
+                        }
                     }
                 }
             }
+        } finally {
+            trafficChannel?.cancel()
+            trafficChannel = null
         }
     }
 }
