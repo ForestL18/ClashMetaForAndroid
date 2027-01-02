@@ -23,7 +23,7 @@ require (
 	github.com/ericlagergren/polyval v0.0.0-20220411101811-e25bc10ba391 // indirect
 	github.com/ericlagergren/siv v0.0.0-20220507050439-0b757b3aa5f1 // indirect
 	github.com/ericlagergren/subtle v0.0.0-20220507045147-890d697da010 // indirect
-	github.com/forestl18/mihomo v1.19.36-0.20270102064524-9a879537456d // indirect
+	github.com/forestl18/mihomo v1.19.36-0.20270102065201-aeac499eb7c9 // indirect
 	github.com/forestl18/sing-tun v0.4.31-0.20261212123309-ea203c7d14ec // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/fxamacker/cbor/v2 v2.9.0 // indirect
